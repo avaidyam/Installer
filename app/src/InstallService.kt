@@ -8,11 +8,10 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.Uri
-import android.os.Build
 import android.os.IBinder
-import androidx.core.app.NotificationCompat
 import com.google.android.gms.wearable.MessageClient
 import com.google.android.gms.wearable.Wearable
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -45,14 +44,16 @@ class InstallService : Service() {
     override fun onCreate() {
         super.onCreate()
         notificationManager = getSystemService(NotificationManager::class.java)
-        ensureChannel()
+        notificationManager.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "APK Installer", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Shows APK install and Wear OS transfer progress"
+            }
+        )
         InstallStateStore.update(InstallState.Idle)
         Wearable.getMessageClient(this).addListener(watchResultListener)
 
         stateCollectorJob = scope.launch {
-            InstallStateStore.state.collectLatest { state ->
-                handleStateUpdate(state)
-            }
+            InstallStateStore.state.collectLatest { handleStateUpdate(it) }
         }
     }
 
@@ -63,32 +64,40 @@ class InstallService : Service() {
                 InstallStateStore.update(InstallState.Error("Cancelled."))
                 stopForeground(STOP_FOREGROUND_DETACH)
                 stopSelf()
-                return START_NOT_STICKY
             }
 
             ACTION_SEND_TO_WATCH -> {
-                val uri = getUriExtra(intent) ?: currentUri
-                if (uri != null) {
-                    isWatchTarget = true
-                    startForegroundCompat(buildProgressNotification("Preparing transfer…", 0L, -1L, false))
-                    activeJob?.cancel()
-                    activeJob = scope.launch {
+                val uri = intent.getParcelableExtra(EXTRA_URI, Uri::class.java) ?: currentUri ?: return START_NOT_STICKY
+                isWatchTarget = true
+                startForeground(
+                    NOTIFICATION_ID,
+                    buildProgressNotification("Preparing transfer…", 0L, -1L, false),
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                )
+                activeJob?.cancel()
+                activeJob = scope.launch {
+                    try {
                         WearSender.sendApkToWatch(applicationContext, uri)
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (t: Throwable) {
+                        InstallStateStore.update(InstallState.Error(t.message ?: "Failed to send APK to watch."))
                     }
                 }
-                return START_NOT_STICKY
             }
 
             ACTION_START -> {
-                val uri = getUriExtra(intent)
-                if (uri == null) {
+                val uri = intent.getParcelableExtra(EXTRA_URI, Uri::class.java) ?: run {
                     stopSelf()
                     return START_NOT_STICKY
                 }
                 currentUri = uri
                 isWatchTarget = false
-                startForegroundCompat(buildProgressNotification("Inspecting APK…", 0L, -1L, false))
-
+                startForeground(
+                    NOTIFICATION_ID,
+                    buildProgressNotification("Inspecting APK…", 0L, -1L, false),
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                )
                 activeJob?.cancel()
                 activeJob = scope.launch {
                     try {
@@ -103,12 +112,10 @@ class InstallService : Service() {
                                 InstallState.Error("Allow \"Install unknown apps\" in settings to install on phone.")
                             )
                         }
-                    } catch (ce: kotlinx.coroutines.CancellationException) {
+                    } catch (ce: CancellationException) {
                         throw ce
                     } catch (t: Throwable) {
-                        InstallStateStore.update(
-                            InstallState.Error(t.message ?: "Failed to process shared APK.")
-                        )
+                        InstallStateStore.update(InstallState.Error(t.message ?: "Failed to process shared APK."))
                     }
                 }
             }
@@ -120,24 +127,25 @@ class InstallService : Service() {
         when (state) {
             InstallState.Idle -> Unit
 
-            is InstallState.Streaming -> {
-                val notification = buildProgressNotification(
+            is InstallState.Streaming -> notificationManager.notify(
+                NOTIFICATION_ID,
+                buildProgressNotification(
                     title = state.fileName,
                     written = state.bytesWritten,
                     total = state.totalBytes,
                     offerSendToWatch = !isWatchTarget && currentUri != null
                 )
-                notificationManager.notify(NOTIFICATION_ID, notification)
-            }
+            )
 
             is InstallState.AwaitingConfirmation -> {
-                val notification = buildStatusNotification(
-                    title = state.fileName,
-                    text = "Confirm install in system prompt",
-                    ongoing = false,
-                    offerSendToWatch = !isWatchTarget && currentUri != null
+                notificationManager.notify(
+                    NOTIFICATION_ID,
+                    buildStatusNotification(
+                        title = state.fileName,
+                        text = "Confirm install in system prompt",
+                        offerSendToWatch = !isWatchTarget && currentUri != null
+                    )
                 )
-                notificationManager.notify(NOTIFICATION_ID, notification)
                 if (!isWatchTarget) {
                     stopForeground(STOP_FOREGROUND_DETACH)
                     stopSelf()
@@ -145,26 +153,20 @@ class InstallService : Service() {
             }
 
             is InstallState.Success -> {
-                val notification = buildStatusNotification(
-                    title = "Antigravity Installer",
-                    text = state.message,
-                    ongoing = false,
-                    offerSendToWatch = false
-                )
                 stopForeground(STOP_FOREGROUND_DETACH)
-                notificationManager.notify(NOTIFICATION_ID, notification)
+                notificationManager.notify(
+                    NOTIFICATION_ID,
+                    buildStatusNotification("Antigravity Installer", state.message, false)
+                )
                 stopSelf()
             }
 
             is InstallState.Error -> {
-                val notification = buildStatusNotification(
-                    title = "Install failed",
-                    text = state.message,
-                    ongoing = false,
-                    offerSendToWatch = !isWatchTarget && currentUri != null
-                )
                 stopForeground(STOP_FOREGROUND_DETACH)
-                notificationManager.notify(NOTIFICATION_ID, notification)
+                notificationManager.notify(
+                    NOTIFICATION_ID,
+                    buildStatusNotification("Install failed", state.message, !isWatchTarget && currentUri != null)
+                )
                 stopSelf()
             }
         }
@@ -176,156 +178,73 @@ class InstallService : Service() {
         total: Long,
         offerSendToWatch: Boolean
     ): Notification {
-        val pct = if (total > 0L) {
-            ((written.toDouble() / total.toDouble()) * 100.0).toInt().coerceIn(0, 100)
-        } else {
-            -1
-        }
-        val sizeText = if (total > 0L) {
-            "${formatMb(written)}   ${formatMb(total)}"
-        } else if (written > 0L) {
-            formatMb(written)
-        } else {
-            "Starting…"
+        val pct = if (total > 0L) ((written.toDouble() / total.toDouble()) * 100.0).toInt().coerceIn(0, 100) else -1
+        val sizeText = when {
+            total > 0L -> "${formatMb(written)}   ${formatMb(total)}"
+            written > 0L -> formatMb(written)
+            else -> "Starting…"
         }
 
-        if (Build.VERSION.SDK_INT >= 36) {
-            val style = Notification.ProgressStyle()
-                .setStyledByProgress(true)
-                .setProgressSegments(
-                    listOf(
-                        Notification.ProgressStyle.Segment(100)
-                    )
-                )
-            if (pct >= 0) {
-                style.setProgress(pct)
-            } else {
-                style.setProgressIndeterminate(true)
-            }
+        val style = Notification.ProgressStyle()
+            .setStyledByProgress(true)
+            .setProgressSegments(listOf(Notification.ProgressStyle.Segment(100)))
+        if (pct >= 0) style.setProgress(pct) else style.setProgressIndeterminate(true)
 
-            val builder = Notification.Builder(this, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.stat_sys_download)
-                .setContentTitle(title)
-                .setContentText(sizeText)
-                .setOnlyAlertOnce(true)
-                .setOngoing(true)
-                .setStyle(style)
-                .setShortCriticalText(if (pct >= 0) "$pct%" else "…")
-                .addAction(
-                    Notification.Action.Builder(null, "Cancel", cancelPendingIntent()).build()
-                )
-            builder.extras.putBoolean("android.requestPromotedOngoing", true)
-
-            if (offerSendToWatch) {
-                builder.addAction(
-                    Notification.Action.Builder(null, "Send to Watch", sendToWatchPendingIntent()).build()
-                )
-            }
-            return builder.build()
-        }
-
-        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(title)
             .setContentText(sizeText)
             .setOnlyAlertOnce(true)
             .setOngoing(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .addAction(0, "Cancel", cancelPendingIntent())
-
-        if (pct >= 0) {
-            builder.setProgress(100, pct, false)
-        } else {
-            builder.setProgress(100, 0, true)
-        }
+            .setStyle(style)
+            .setShortCriticalText(if (pct >= 0) "$pct%" else "…")
+            .addAction(Notification.Action.Builder(null, "Cancel", cancelPendingIntent()).build())
+        builder.extras.putBoolean("android.requestPromotedOngoing", true)
 
         if (offerSendToWatch) {
-            builder.addAction(0, "Send to Watch", sendToWatchPendingIntent())
+            builder.addAction(Notification.Action.Builder(null, "Send to Watch", sendToWatchPendingIntent()).build())
         }
-
         return builder.build()
     }
 
     private fun buildStatusNotification(
         title: String,
         text: String,
-        ongoing: Boolean,
         offerSendToWatch: Boolean
     ): Notification {
-        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle(title)
             .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setOngoing(ongoing)
-            .setAutoCancel(!ongoing)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setAutoCancel(true)
 
         if (offerSendToWatch) {
-            builder.addAction(0, "Send to Watch", sendToWatchPendingIntent())
+            builder.addAction(Notification.Action.Builder(null, "Send to Watch", sendToWatchPendingIntent()).build())
         }
-
         return builder.build()
     }
 
-    private fun cancelPendingIntent(): PendingIntent {
-        val intent = Intent(this, InstallService::class.java).apply { action = ACTION_CANCEL }
-        return PendingIntent.getService(
-            this,
-            1,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-    }
+    private fun cancelPendingIntent(): PendingIntent = PendingIntent.getService(
+        this,
+        1,
+        Intent(this, InstallService::class.java).apply { action = ACTION_CANCEL },
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
 
-    private fun sendToWatchPendingIntent(): PendingIntent {
-        val intent = Intent(this, InstallService::class.java).apply {
+    private fun sendToWatchPendingIntent(): PendingIntent = PendingIntent.getService(
+        this,
+        2,
+        Intent(this, InstallService::class.java).apply {
             action = ACTION_SEND_TO_WATCH
             putExtra(EXTRA_URI, currentUri)
-        }
-        return PendingIntent.getService(
-            this,
-            2,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-    }
-
-    private fun startForegroundCompat(notification: Notification) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
-    }
-
-    private fun ensureChannel() {
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            "APK Installer",
-            NotificationManager.IMPORTANCE_LOW
-        ).apply {
-            description = "Shows APK install and Wear OS transfer progress"
-        }
-        notificationManager.createNotificationChannel(channel)
-    }
-
-    private fun getUriExtra(intent: Intent): Uri? {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            intent.getParcelableExtra(EXTRA_URI, Uri::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            intent.getParcelableExtra(EXTRA_URI)
-        }
-    }
+        },
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
 
     private fun formatMb(bytes: Long): String {
         val mb = bytes / (1024.0 * 1024.0)
-        return if (mb >= 10.0) {
-            String.format(Locale.US, "%.0f MB", mb)
-        } else {
-            String.format(Locale.US, "%.1f MB", mb)
-        }
+        return if (mb >= 10.0) String.format(Locale.US, "%.0f MB", mb) else String.format(Locale.US, "%.1f MB", mb)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -339,7 +258,7 @@ class InstallService : Service() {
     }
 
     companion object {
-        const val CHANNEL_ID = "installer_progress"
+        const val CHANNEL_ID = "installer_live_updates"
         const val NOTIFICATION_ID = 1001
         const val ACTION_START = "com.example.installer.ACTION_START"
         const val ACTION_CANCEL = "com.example.installer.ACTION_CANCEL"

@@ -61,9 +61,7 @@ object ApkSessionInstaller {
             if (!isBundle && totalBytes > 0L) {
                 setSize(totalBytes)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
-            }
+            setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
 
         var sessionId = -1
@@ -90,11 +88,7 @@ object ApkSessionInstaller {
             val callbackIntent = Intent(context, InstallStatusReceiver::class.java).apply {
                 putExtra(InstallStatusReceiver.EXTRA_FILE_NAME, fileName)
             }
-            val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                PendingIntent.FLAG_MUTABLE
-            } else {
-                0
-            }
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
             val pendingIntent = PendingIntent.getBroadcast(context, sessionId, callbackIntent, flags)
 
             InstallStateStore.update(InstallState.AwaitingConfirmation(fileName))
