@@ -6,9 +6,9 @@
 
     <application
         android:allowBackup="true"
-        android:label="@string/app_name"
+        android:label="Antigravity Installer"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Installer">
+        android:theme="@android:style/Theme.Translucent.NoTitleBar">
 
         <activity
             android:name=".MainActivity"
@@ -16,7 +16,7 @@
             android:launchMode="singleTop">
 
             <!-- Share sheet entry (covers APKs, .apkm, .apks, .xapk regardless of sender MIME type) -->
-            <intent-filter android:label="@string/share_label">
+            <intent-filter android:label="Antigravity Installer">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/vnd.android.package-archive" />
@@ -27,7 +27,7 @@
             </intent-filter>
 
             <!-- Direct "Open with" entry -->
-            <intent-filter android:label="@string/share_label">
+            <intent-filter android:label="Antigravity Installer">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
@@ -36,7 +36,7 @@
             </intent-filter>
 
             <!-- Direct "Open with" entry for .apkm, .apks, .xapk, .apk with generic/custom MIME types -->
-            <intent-filter android:label="@string/share_label">
+            <intent-filter android:label="Antigravity Installer">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="content" />
