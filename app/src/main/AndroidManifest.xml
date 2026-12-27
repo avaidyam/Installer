@@ -32,8 +32,6 @@
                 <data android:mimeType="application/vnd.xapk" />
                 <data android:mimeType="application/x-xapk" />
                 <data android:mimeType="application/octet-stream" />
-                <data android:mimeType="application/zip" />
-                <data android:mimeType="application/x-zip-compressed" />
             </intent-filter>
 
             <!-- Direct "Open with" entry -->
