@@ -46,6 +46,7 @@ class InstallService : Service() {
         super.onCreate()
         notificationManager = getSystemService(NotificationManager::class.java)
         ensureChannel()
+        InstallStateStore.update(InstallState.Idle)
         Wearable.getMessageClient(this).addListener(watchResultListener)
 
         stateCollectorJob = scope.launch {
@@ -102,6 +103,8 @@ class InstallService : Service() {
                                 InstallState.Error("Allow \"Install unknown apps\" in settings to install on phone.")
                             )
                         }
+                    } catch (ce: kotlinx.coroutines.CancellationException) {
+                        throw ce
                     } catch (t: Throwable) {
                         InstallStateStore.update(
                             InstallState.Error(t.message ?: "Failed to process shared APK.")
