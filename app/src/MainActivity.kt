@@ -64,6 +64,7 @@ class MainActivity : ComponentActivity() {
 
     private var canInstall by mutableStateOf(false)
     private var pendingUri: Uri? = null
+    private var activeUri by mutableStateOf<Uri?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,7 +77,16 @@ class MainActivity : ComponentActivity() {
                 DraggablePopupInstallerUi(
                     canInstallUnknownApps = canInstall,
                     installState = state,
+                    hasShareUri = activeUri != null,
                     onRequestPermission = { openUnknownSourcesSettings() },
+                    onSendToWatch = {
+                        val uri = activeUri
+                        if (uri != null) {
+                            lifecycleScope.launch {
+                                WearSender.sendApkToWatch(applicationContext, uri)
+                            }
+                        }
+                    },
                     onClose = {
                         InstallStateStore.update(InstallState.Idle)
                         finish()
@@ -123,6 +133,8 @@ class MainActivity : ComponentActivity() {
             finish()
             return
         }
+
+        activeUri = uri
 
         if (packageManager.canRequestPackageInstalls()) {
             startInstall(uri)
@@ -212,7 +224,9 @@ private fun ExpressiveInstallerTheme(content: @Composable () -> Unit) {
 private fun DraggablePopupInstallerUi(
     canInstallUnknownApps: Boolean,
     installState: InstallState,
+    hasShareUri: Boolean,
     onRequestPermission: () -> Unit,
+    onSendToWatch: () -> Unit,
     onClose: () -> Unit
 ) {
     var offsetX by remember { mutableFloatStateOf(0f) }
@@ -357,6 +371,15 @@ private fun DraggablePopupInstallerUi(
                             ) {
                                 Text("Close")
                             }
+                        }
+                    }
+
+                    if (hasShareUri && installState !is InstallState.Streaming) {
+                        TextButton(
+                            onClick = onSendToWatch,
+                            shape = CircleShape
+                        ) {
+                            Text("Send to Watch")
                         }
                     }
                 }

@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Installer"
 include(":app")
+include(":wear")
