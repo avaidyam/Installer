@@ -212,7 +212,8 @@ class InstallService : Service() {
                         ongoing = true,
                         showCancel = false,
                         offerSendToWatch = false,
-                        doneIcon = true
+                        doneIcon = true,
+                        timeoutMs = 10_000L
                     )
                 )
                 stopSelf()
@@ -275,7 +276,8 @@ class InstallService : Service() {
         ongoing: Boolean,
         showCancel: Boolean,
         offerSendToWatch: Boolean,
-        doneIcon: Boolean
+        doneIcon: Boolean,
+        timeoutMs: Long = 0L
     ): Notification {
         val style = Notification.ProgressStyle()
             .setStyledByProgress(true)
@@ -290,6 +292,9 @@ class InstallService : Service() {
             .setLocalOnly(true)
             .setStyle(style)
             .setShortCriticalText(chip)
+        if (timeoutMs > 0L) {
+            builder.setTimeoutAfter(timeoutMs)
+        }
         if (!text.isNullOrEmpty()) {
             builder.setContentText(text)
         }
