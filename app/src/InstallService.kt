@@ -29,6 +29,7 @@ class InstallService : Service() {
     private var currentUri: Uri? = null
     private var currentFileName: String = "app.apk"
     private var isWatchTarget = false
+    private var watchAvailable = false
     private lateinit var notificationManager: NotificationManager
 
     private val watchResultListener = MessageClient.OnMessageReceivedListener { event ->
@@ -124,9 +125,16 @@ class InstallService : Service() {
                 activeJob = scope.launch {
                     try {
                         val watchApk = ApkTargetDetector.isWatchApk(applicationContext, uri)
+                        watchAvailable = WearSender.isWatchConnected(applicationContext)
                         isWatchTarget = watchApk
                         if (watchApk) {
-                            WearSender.sendApkToWatch(applicationContext, uri)
+                            if (watchAvailable) {
+                                WearSender.sendApkToWatch(applicationContext, uri)
+                            } else {
+                                InstallStateStore.update(
+                                    InstallState.Error("Watch not connected or companion app not installed")
+                                )
+                            }
                         } else if (packageManager.canRequestPackageInstalls()) {
                             ApkSessionInstaller.installFromUri(applicationContext, uri)
                         } else {
@@ -157,7 +165,7 @@ class InstallService : Service() {
                         title = title,
                         written = state.bytesWritten,
                         total = state.totalBytes,
-                        offerSendToWatch = !isWatchTarget && currentUri != null
+                        offerSendToWatch = !isWatchTarget && watchAvailable && currentUri != null
                     )
                 )
             }
@@ -177,7 +185,7 @@ class InstallService : Service() {
                         progress = -1,
                         ongoing = true,
                         showCancel = !isWatchTarget,
-                        offerSendToWatch = !isWatchTarget && currentUri != null,
+                        offerSendToWatch = !isWatchTarget && watchAvailable && currentUri != null,
                         doneIcon = false
                     )
                 )

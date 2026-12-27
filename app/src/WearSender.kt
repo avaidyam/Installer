@@ -13,13 +13,19 @@ object WearSender {
     private const val BUFFER_SIZE = 64 * 1024
     var lastWatchName: String = "watch"
 
+    suspend fun isWatchConnected(context: Context): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            Wearable.getNodeClient(context).connectedNodes.await().isNotEmpty()
+        }.getOrDefault(false)
+    }
+
     suspend fun sendApkToWatch(context: Context, uri: Uri) = withContext(Dispatchers.IO) {
         val nodeClient = Wearable.getNodeClient(context)
         val channelClient = Wearable.getChannelClient(context)
 
         val nodes = nodeClient.connectedNodes.await()
         if (nodes.isEmpty()) {
-            InstallStateStore.update(InstallState.Error("No connected Wear OS watch found."))
+            InstallStateStore.update(InstallState.Error("Watch not connected or companion app not installed"))
             return@withContext
         }
 
