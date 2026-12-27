@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
     private var canInstall by mutableStateOf(false)
     private var pendingUri: Uri? = null
     private var activeUri by mutableStateOf<Uri?>(null)
+    private var isWatchTarget by mutableStateOf(false)
 
     private val watchResultListener = com.google.android.gms.wearable.MessageClient.OnMessageReceivedListener { event ->
         if (event.path == WearSender.PATH_INSTALL_RESULT) {
@@ -86,9 +87,9 @@ class MainActivity : ComponentActivity() {
             ExpressiveInstallerTheme {
                 val state by InstallStateStore.state.collectAsState()
                 DraggablePopupInstallerUi(
-                    canInstallUnknownApps = canInstall,
+                    canInstallUnknownApps = canInstall || isWatchTarget,
                     installState = state,
-                    hasShareUri = activeUri != null,
+                    showSendToWatch = activeUri != null && !isWatchTarget,
                     onRequestPermission = { openUnknownSourcesSettings() },
                     onSendToWatch = {
                         val uri = activeUri
@@ -152,14 +153,22 @@ class MainActivity : ComponentActivity() {
         }
 
         activeUri = uri
+        isWatchTarget = false
+        InstallStateStore.update(InstallState.Idle)
 
-        if (packageManager.canRequestPackageInstalls()) {
-            startInstall(uri)
-        } else {
-            pendingUri = uri
-            InstallStateStore.update(
-                InstallState.Error("Allow \"Install unknown apps\" to continue.")
-            )
+        lifecycleScope.launch {
+            val watchApk = ApkTargetDetector.isWatchApk(applicationContext, uri)
+            isWatchTarget = watchApk
+            if (watchApk) {
+                WearSender.sendApkToWatch(applicationContext, uri)
+            } else if (packageManager.canRequestPackageInstalls()) {
+                startInstall(uri)
+            } else {
+                pendingUri = uri
+                InstallStateStore.update(
+                    InstallState.Error("Allow \"Install unknown apps\" to continue.")
+                )
+            }
         }
     }
 
@@ -241,7 +250,7 @@ private fun ExpressiveInstallerTheme(content: @Composable () -> Unit) {
 private fun DraggablePopupInstallerUi(
     canInstallUnknownApps: Boolean,
     installState: InstallState,
-    hasShareUri: Boolean,
+    showSendToWatch: Boolean,
     onRequestPermission: () -> Unit,
     onSendToWatch: () -> Unit,
     onClose: () -> Unit
@@ -391,7 +400,7 @@ private fun DraggablePopupInstallerUi(
                         }
                     }
 
-                    if (hasShareUri && installState !is InstallState.Streaming) {
+                    if (showSendToWatch && installState !is InstallState.Streaming) {
                         TextButton(
                             onClick = onSendToWatch,
                             shape = CircleShape
