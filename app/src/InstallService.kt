@@ -287,6 +287,7 @@ class InstallService : Service() {
             .setContentTitle(title)
             .setOngoing(ongoing)
             .setAutoCancel(false)
+            .setLocalOnly(true)
             .setStyle(style)
             .setShortCriticalText(chip)
         if (!text.isNullOrEmpty()) {
