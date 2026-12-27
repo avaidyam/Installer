@@ -19,15 +19,21 @@
             android:exported="true"
             android:launchMode="singleTop">
 
-            <!-- Share sheet entry (covers APKs, .apkm, .apks, .xapk regardless of sender MIME type) -->
+            <!-- Share sheet entry (APKs and .apkm/.apks/.xapk bundles only, no */* wildcard) -->
             <intent-filter android:label="Antigravity Installer">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/vnd.android.package-archive" />
+                <data android:mimeType="application/vnd.apkm" />
+                <data android:mimeType="application/apkm" />
+                <data android:mimeType="application/x-apkm" />
+                <data android:mimeType="application/vnd.apks" />
+                <data android:mimeType="application/x-apks" />
+                <data android:mimeType="application/vnd.xapk" />
+                <data android:mimeType="application/x-xapk" />
                 <data android:mimeType="application/octet-stream" />
                 <data android:mimeType="application/zip" />
                 <data android:mimeType="application/x-zip-compressed" />
-                <data android:mimeType="*/*" />
             </intent-filter>
 
             <!-- Direct "Open with" entry -->
