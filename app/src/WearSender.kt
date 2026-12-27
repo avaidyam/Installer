@@ -48,11 +48,13 @@ object WearSender {
                 }
             }
 
-            InstallStateStore.update(InstallState.Success("Sent to ${targetNode.displayName}."))
+            InstallStateStore.update(InstallState.AwaitingConfirmation("Installing on ${targetNode.displayName}…"))
         } catch (t: Throwable) {
             InstallStateStore.update(InstallState.Error(t.message ?: "Failed to send APK to watch."))
         } finally {
             runCatching { channelClient.close(channel) }
         }
     }
+
+    const val PATH_INSTALL_RESULT = "/install_result"
 }

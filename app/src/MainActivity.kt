@@ -66,6 +66,17 @@ class MainActivity : ComponentActivity() {
     private var pendingUri: Uri? = null
     private var activeUri by mutableStateOf<Uri?>(null)
 
+    private val watchResultListener = com.google.android.gms.wearable.MessageClient.OnMessageReceivedListener { event ->
+        if (event.path == WearSender.PATH_INSTALL_RESULT) {
+            val payload = String(event.data, Charsets.UTF_8)
+            if (payload.startsWith("OK:")) {
+                InstallStateStore.update(InstallState.Success(payload.removePrefix("OK:")))
+            } else {
+                InstallStateStore.update(InstallState.Error(payload.removePrefix("ERR:")))
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         canInstall = packageManager.canRequestPackageInstalls()
@@ -98,6 +109,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        com.google.android.gms.wearable.Wearable.getMessageClient(this).addListener(watchResultListener)
         val nowAllowed = packageManager.canRequestPackageInstalls()
         canInstall = nowAllowed
         if (nowAllowed && pendingUri != null) {
@@ -107,6 +119,11 @@ class MainActivity : ComponentActivity() {
                 startInstall(uri)
             }
         }
+    }
+
+    override fun onPause() {
+        com.google.android.gms.wearable.Wearable.getMessageClient(this).removeListener(watchResultListener)
+        super.onPause()
     }
 
     override fun onNewIntent(intent: Intent) {
