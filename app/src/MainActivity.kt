@@ -255,6 +255,20 @@ private fun DraggablePopupInstallerUi(
     onSendToWatch: () -> Unit,
     onClose: () -> Unit
 ) {
+    val context = LocalContext.current
+    val isTransferring = installState is InstallState.Streaming
+    androidx.compose.runtime.DisposableEffect(isTransferring) {
+        val window = (context as? android.app.Activity)?.window
+        if (isTransferring) {
+            window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -280,126 +294,145 @@ private fun DraggablePopupInstallerUi(
             tonalElevation = 8.dp,
             shadowElevation = 12.dp
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                if (!canInstallUnknownApps) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                TextButton(
+                    onClick = onClose,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 6.dp, end = 6.dp)
+                ) {
                     Text(
-                        text = "Permission required",
-                        style = MaterialTheme.typography.titleMedium,
-                        textAlign = TextAlign.Center
+                        text = "✕",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Button(
-                        onClick = onRequestPermission,
-                        shape = CircleShape
-                    ) {
-                        Text("Allow unknown apps")
-                    }
-                    TextButton(
-                        onClick = onClose,
-                        shape = CircleShape
-                    ) {
-                        Text("Cancel")
-                    }
-                } else {
-                    when (installState) {
-                        InstallState.Idle -> {
-                            Text(
-                                text = "Preparing…",
-                                style = MaterialTheme.typography.bodyMedium,
-                                textAlign = TextAlign.Center
-                            )
-                        }
+                }
 
-                        is InstallState.Streaming -> {
-                            Text(
-                                text = installState.fileName,
-                                style = MaterialTheme.typography.titleSmall,
-                                textAlign = TextAlign.Center
-                            )
-                            androidx.compose.foundation.layout.Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                if (installState.totalBytes > 0L) {
-                                    val progress = (installState.bytesWritten.toFloat() / installState.totalBytes.toFloat())
-                                        .coerceIn(0f, 1f)
-                                    LinearProgressIndicator(
-                                        progress = { progress },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(6.dp)
-                                            .clip(CircleShape)
-                                    )
-                                    Text(
-                                        text = "${formatMb(installState.bytesWritten)} / ${formatMb(installState.totalBytes)}",
-                                        style = MaterialTheme.typography.labelLarge
-                                    )
-                                } else {
-                                    LinearProgressIndicator(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(6.dp)
-                                            .clip(CircleShape)
-                                    )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    if (!canInstallUnknownApps) {
+                        Text(
+                            text = "Permission required",
+                            style = MaterialTheme.typography.titleMedium,
+                            textAlign = TextAlign.Center
+                        )
+                        Button(
+                            onClick = onRequestPermission,
+                            shape = CircleShape
+                        ) {
+                            Text("Allow unknown apps")
+                        }
+                        TextButton(
+                            onClick = onClose,
+                            shape = CircleShape
+                        ) {
+                            Text("Cancel")
+                        }
+                    } else {
+                        when (installState) {
+                            InstallState.Idle -> {
+                                Text(
+                                    text = "Preparing…",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+
+                            is InstallState.Streaming -> {
+                                Text(
+                                    text = installState.fileName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    textAlign = TextAlign.Start,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(end = 36.dp)
+                                )
+                                androidx.compose.foundation.layout.Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
                                     Text(
                                         text = formatMb(installState.bytesWritten),
                                         style = MaterialTheme.typography.labelLarge
                                     )
+                                    if (installState.totalBytes > 0L) {
+                                        val progress = (installState.bytesWritten.toFloat() / installState.totalBytes.toFloat())
+                                            .coerceIn(0f, 1f)
+                                        LinearProgressIndicator(
+                                            progress = { progress },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(6.dp)
+                                                .clip(CircleShape)
+                                        )
+                                        Text(
+                                            text = formatMb(installState.totalBytes),
+                                            style = MaterialTheme.typography.labelLarge
+                                        )
+                                    } else {
+                                        LinearProgressIndicator(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(6.dp)
+                                                .clip(CircleShape)
+                                        )
+                                    }
+                                }
+                            }
+
+                            is InstallState.AwaitingConfirmation -> {
+                                Text(
+                                    text = installState.fileName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+
+                            is InstallState.Success -> {
+                                Text(
+                                    text = installState.message,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    textAlign = TextAlign.Center
+                                )
+                                Button(
+                                    onClick = onClose,
+                                    shape = CircleShape
+                                ) {
+                                    Text("Done")
+                                }
+                            }
+
+                            is InstallState.Error -> {
+                                Text(
+                                    text = installState.message,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.error,
+                                    textAlign = TextAlign.Center
+                                )
+                                TextButton(
+                                    onClick = onClose,
+                                    shape = CircleShape
+                                ) {
+                                    Text("Close")
                                 }
                             }
                         }
 
-                        is InstallState.AwaitingConfirmation -> {
-                            Text(
-                                text = installState.fileName,
-                                style = MaterialTheme.typography.bodyMedium,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-
-                        is InstallState.Success -> {
-                            Text(
-                                text = installState.message,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                textAlign = TextAlign.Center
-                            )
-                            Button(
-                                onClick = onClose,
-                                shape = CircleShape
-                            ) {
-                                Text("Done")
-                            }
-                        }
-
-                        is InstallState.Error -> {
-                            Text(
-                                text = installState.message,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.error,
-                                textAlign = TextAlign.Center
-                            )
+                        if (showSendToWatch && installState !is InstallState.Streaming) {
                             TextButton(
-                                onClick = onClose,
+                                onClick = onSendToWatch,
                                 shape = CircleShape
                             ) {
-                                Text("Close")
+                                Text("Send to Watch")
                             }
-                        }
-                    }
-
-                    if (showSendToWatch && installState !is InstallState.Streaming) {
-                        TextButton(
-                            onClick = onSendToWatch,
-                            shape = CircleShape
-                        ) {
-                            Text("Send to Watch")
                         }
                     }
                 }
