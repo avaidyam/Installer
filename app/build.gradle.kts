@@ -18,6 +18,7 @@ android {
     sourceSets {
         getByName("main") {
             java.srcDirs("src")
+            manifest.srcFile("AndroidManifest.xml")
         }
     }
 
