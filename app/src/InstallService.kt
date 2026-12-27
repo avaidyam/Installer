@@ -27,6 +27,7 @@ class InstallService : Service() {
     private var activeJob: Job? = null
     private var stateCollectorJob: Job? = null
     private var currentUri: Uri? = null
+    private var currentFileName: String = "app.apk"
     private var isWatchTarget = false
     private lateinit var notificationManager: NotificationManager
 
@@ -68,6 +69,8 @@ class InstallService : Service() {
 
             ACTION_SEND_TO_WATCH -> {
                 val uri = intent.getParcelableExtra(EXTRA_URI, Uri::class.java) ?: currentUri ?: return START_NOT_STICKY
+                currentUri = uri
+                currentFileName = queryFileName(uri)
                 isWatchTarget = true
                 startForeground(
                     NOTIFICATION_ID,
@@ -92,6 +95,7 @@ class InstallService : Service() {
                     return START_NOT_STICKY
                 }
                 currentUri = uri
+                currentFileName = queryFileName(uri)
                 isWatchTarget = false
                 startForeground(
                     NOTIFICATION_ID,
@@ -154,10 +158,16 @@ class InstallService : Service() {
 
             is InstallState.Success -> {
                 stopForeground(STOP_FOREGROUND_DETACH)
-                notificationManager.notify(
-                    NOTIFICATION_ID,
+                val notification = if (isWatchTarget) {
+                    Notification.Builder(this, CHANNEL_ID)
+                        .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                        .setContentTitle("$currentFileName installed on watch")
+                        .setAutoCancel(false)
+                        .build()
+                } else {
                     buildStatusNotification("Antigravity Installer", state.message, false)
-                )
+                }
+                notificationManager.notify(NOTIFICATION_ID, notification)
                 stopSelf()
             }
 
@@ -241,6 +251,22 @@ class InstallService : Service() {
         },
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
+
+    private fun queryFileName(uri: Uri): String {
+        var name = uri.lastPathSegment?.substringAfterLast('/') ?: "app.apk"
+        runCatching {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val idx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0 && !cursor.isNull(idx)) {
+                            name = cursor.getString(idx)
+                        }
+                    }
+                }
+        }
+        return name
+    }
 
     private fun formatMb(bytes: Long): String {
         val mb = bytes / (1024.0 * 1024.0)
