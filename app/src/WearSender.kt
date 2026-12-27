@@ -2,6 +2,7 @@ package com.example.installer
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
@@ -22,8 +23,9 @@ object WearSender {
         }
 
         val targetNode = nodes.firstOrNull { it.isNearby } ?: nodes.first()
-        val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "app.apk"
-        InstallStateStore.update(InstallState.Streaming("Sending $fileName to ${targetNode.displayName}…", 0L, -1L))
+        val totalBytes = queryFileSize(context, uri)
+        val label = "Sending to ${targetNode.displayName}…"
+        InstallStateStore.update(InstallState.Streaming(label, 0L, totalBytes))
 
         val channel = channelClient.openChannel(targetNode.id, PATH_INSTALL_APK).await()
         try {
@@ -41,7 +43,7 @@ object WearSender {
                         output.write(buffer, 0, read)
                         bytesSent += read
                         InstallStateStore.update(
-                            InstallState.Streaming("Sending to ${targetNode.displayName}…", bytesSent, -1L)
+                            InstallState.Streaming(label, bytesSent, totalBytes)
                         )
                     }
                     output.flush()
@@ -54,6 +56,27 @@ object WearSender {
         } finally {
             runCatching { channelClient.close(channel) }
         }
+    }
+
+    private fun queryFileSize(context: Context, uri: Uri): Long {
+        var size = -1L
+        runCatching {
+            context.contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.SIZE),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (idx >= 0 && !cursor.isNull(idx)) {
+                        size = cursor.getLong(idx)
+                    }
+                }
+            }
+        }
+        return size
     }
 
     const val PATH_INSTALL_RESULT = "/install_result"

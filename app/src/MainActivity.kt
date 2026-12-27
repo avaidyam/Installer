@@ -255,9 +255,6 @@ private fun DraggablePopupInstallerUi(
     onSendToWatch: () -> Unit,
     onClose: () -> Unit
 ) {
-    var offsetX by remember { mutableFloatStateOf(0f) }
-    var offsetY by remember { mutableFloatStateOf(0f) }
-
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -271,16 +268,8 @@ private fun DraggablePopupInstallerUi(
     ) {
         Surface(
             modifier = Modifier
-                .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
                 .padding(24.dp)
                 .widthIn(min = 280.dp, max = 380.dp)
-                .pointerInput(Unit) {
-                    detectDragGestures { change, dragAmount ->
-                        change.consume()
-                        offsetX += dragAmount.x
-                        offsetY += dragAmount.y
-                    }
-                }
                 .clickable(
                     indication = null,
                     interactionSource = remember { MutableInteractionSource() },
@@ -298,15 +287,6 @@ private fun DraggablePopupInstallerUi(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Subtle pill handle indicating the pop-up window is draggable
-                Box(
-                    modifier = Modifier
-                        .width(36.dp)
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
-                )
-
                 if (!canInstallUnknownApps) {
                     Text(
                         text = "Permission required",
@@ -341,29 +321,43 @@ private fun DraggablePopupInstallerUi(
                                 style = MaterialTheme.typography.titleSmall,
                                 textAlign = TextAlign.Center
                             )
-                            if (installState.totalBytes > 0L) {
-                                val progress = (installState.bytesWritten.toFloat() / installState.totalBytes.toFloat())
-                                    .coerceIn(0f, 1f)
-                                LinearProgressIndicator(
-                                    progress = { progress },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(6.dp)
-                                        .clip(CircleShape)
-                                )
-                            } else {
-                                LinearProgressIndicator(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(6.dp)
-                                        .clip(CircleShape)
-                                )
+                            androidx.compose.foundation.layout.Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                if (installState.totalBytes > 0L) {
+                                    val progress = (installState.bytesWritten.toFloat() / installState.totalBytes.toFloat())
+                                        .coerceIn(0f, 1f)
+                                    LinearProgressIndicator(
+                                        progress = { progress },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(6.dp)
+                                            .clip(CircleShape)
+                                    )
+                                    Text(
+                                        text = "${formatMb(installState.bytesWritten)} / ${formatMb(installState.totalBytes)}",
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                } else {
+                                    LinearProgressIndicator(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(6.dp)
+                                            .clip(CircleShape)
+                                    )
+                                    Text(
+                                        text = formatMb(installState.bytesWritten),
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
                             }
                         }
 
                         is InstallState.AwaitingConfirmation -> {
                             Text(
-                                text = "Confirm install in system dialog",
+                                text = installState.fileName,
                                 style = MaterialTheme.typography.bodyMedium,
                                 textAlign = TextAlign.Center
                             )
@@ -411,5 +405,14 @@ private fun DraggablePopupInstallerUi(
                 }
             }
         }
+    }
+}
+
+private fun formatMb(bytes: Long): String {
+    val mb = bytes / (1024.0 * 1024.0)
+    return if (mb >= 10.0) {
+        String.format(java.util.Locale.US, "%.0f MB", mb)
+    } else {
+        String.format(java.util.Locale.US, "%.1f MB", mb)
     }
 }
