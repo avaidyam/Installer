@@ -202,7 +202,7 @@ class InstallService : Service() {
         builder.extras.putBoolean("android.requestPromotedOngoing", true)
 
         if (offerSendToWatch) {
-            builder.addAction(Notification.Action.Builder(null, "Send to Watch", sendToWatchPendingIntent()).build())
+            builder.addAction(Notification.Action.Builder(null, "Install on watch instead", sendToWatchPendingIntent()).build())
         }
         return builder.build()
     }
@@ -220,7 +220,7 @@ class InstallService : Service() {
             .setAutoCancel(true)
 
         if (offerSendToWatch) {
-            builder.addAction(Notification.Action.Builder(null, "Send to Watch", sendToWatchPendingIntent()).build())
+            builder.addAction(Notification.Action.Builder(null, "Install on watch instead", sendToWatchPendingIntent()).build())
         }
         return builder.build()
     }
