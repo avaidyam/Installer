@@ -176,23 +176,67 @@ class InstallService : Service() {
         total: Long,
         offerSendToWatch: Boolean
     ): Notification {
+        val pct = if (total > 0L) {
+            ((written.toDouble() / total.toDouble()) * 100.0).toInt().coerceIn(0, 100)
+        } else {
+            -1
+        }
+        val sizeText = if (total > 0L) {
+            "${formatMb(written)}   ${formatMb(total)}"
+        } else if (written > 0L) {
+            formatMb(written)
+        } else {
+            "Starting…"
+        }
+
+        if (Build.VERSION.SDK_INT >= 36) {
+            val style = Notification.ProgressStyle()
+                .setStyledByProgress(true)
+                .setProgressSegments(
+                    listOf(
+                        Notification.ProgressStyle.Segment(100)
+                    )
+                )
+            if (pct >= 0) {
+                style.setProgress(pct)
+            } else {
+                style.setProgressIndeterminate(true)
+            }
+
+            val builder = Notification.Builder(this, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setContentTitle(title)
+                .setContentText(sizeText)
+                .setOnlyAlertOnce(true)
+                .setOngoing(true)
+                .setStyle(style)
+                .setShortCriticalText(if (pct >= 0) "$pct%" else "…")
+                .addAction(
+                    Notification.Action.Builder(null, "Cancel", cancelPendingIntent()).build()
+                )
+            builder.extras.putBoolean("android.requestPromotedOngoing", true)
+
+            if (offerSendToWatch) {
+                builder.addAction(
+                    Notification.Action.Builder(null, "Send to Watch", sendToWatchPendingIntent()).build()
+                )
+            }
+            return builder.build()
+        }
+
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(title)
+            .setContentText(sizeText)
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .addAction(0, "Cancel", cancelPendingIntent())
 
-        if (total > 0L) {
-            val pct = ((written.toDouble() / total.toDouble()) * 100.0).toInt().coerceIn(0, 100)
+        if (pct >= 0) {
             builder.setProgress(100, pct, false)
-            builder.setContentText("${formatMb(written)}   ${formatMb(total)}")
         } else {
             builder.setProgress(100, 0, true)
-            if (written > 0L) {
-                builder.setContentText(formatMb(written))
-            }
         }
 
         if (offerSendToWatch) {
