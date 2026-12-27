@@ -77,7 +77,7 @@ class InstallService : Service() {
                     buildNotification(
                         title = "Preparing transfer…",
                         text = null,
-                        chip = "…",
+                        chip = "Starting",
                         progress = -1,
                         ongoing = true,
                         showCancel = true,
@@ -111,7 +111,7 @@ class InstallService : Service() {
                     buildNotification(
                         title = "Inspecting $currentFileName…",
                         text = null,
-                        chip = "…",
+                        chip = "Starting",
                         progress = -1,
                         ongoing = true,
                         showCancel = true,
@@ -173,7 +173,7 @@ class InstallService : Service() {
                     buildNotification(
                         title = title,
                         text = null,
-                        chip = "…",
+                        chip = "Waiting",
                         progress = -1,
                         ongoing = true,
                         showCancel = !isWatchTarget,
@@ -199,7 +199,7 @@ class InstallService : Service() {
                     buildNotification(
                         title = title,
                         text = null,
-                        chip = "Done",
+                        chip = "Installed",
                         progress = 100,
                         ongoing = true,
                         showCancel = false,
