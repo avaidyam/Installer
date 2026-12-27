@@ -11,6 +11,7 @@ import kotlinx.coroutines.withContext
 object WearSender {
     private const val PATH_INSTALL_APK = "/install_apk"
     private const val BUFFER_SIZE = 64 * 1024
+    var lastWatchName: String = "watch"
 
     suspend fun sendApkToWatch(context: Context, uri: Uri) = withContext(Dispatchers.IO) {
         val nodeClient = Wearable.getNodeClient(context)
@@ -23,9 +24,10 @@ object WearSender {
         }
 
         val targetNode = nodes.firstOrNull { it.isNearby } ?: nodes.first()
+        lastWatchName = targetNode.displayName
         val fileName = queryFileName(context, uri)
         val totalBytes = queryFileSize(context, uri)
-        val label = "Transferring $fileName to ${targetNode.displayName}"
+        val label = "Transferring $fileName to ${targetNode.displayName}…"
         InstallStateStore.update(InstallState.Streaming(label, 0L, totalBytes))
 
         val channel = channelClient.openChannel(targetNode.id, PATH_INSTALL_APK).await()
@@ -51,7 +53,7 @@ object WearSender {
                 }
             }
 
-            InstallStateStore.update(InstallState.AwaitingConfirmation("Installing $fileName on ${targetNode.displayName}"))
+            InstallStateStore.update(InstallState.AwaitingConfirmation("Waiting for $fileName to finish installing on ${targetNode.displayName}…"))
         } catch (t: Throwable) {
             InstallStateStore.update(InstallState.Error(t.message ?: "Failed to send APK to watch."))
         } finally {

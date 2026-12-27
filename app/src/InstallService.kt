@@ -74,7 +74,16 @@ class InstallService : Service() {
                 isWatchTarget = true
                 startForeground(
                     NOTIFICATION_ID,
-                    buildProgressNotification("Preparing transfer…", 0L, -1L, false),
+                    buildNotification(
+                        title = "Preparing transfer…",
+                        text = null,
+                        chip = "…",
+                        progress = -1,
+                        ongoing = true,
+                        showCancel = true,
+                        offerSendToWatch = false,
+                        doneIcon = false
+                    ),
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
                 )
                 activeJob?.cancel()
@@ -99,7 +108,16 @@ class InstallService : Service() {
                 isWatchTarget = false
                 startForeground(
                     NOTIFICATION_ID,
-                    buildProgressNotification("Inspecting APK…", 0L, -1L, false),
+                    buildNotification(
+                        title = "Inspecting $currentFileName…",
+                        text = null,
+                        chip = "…",
+                        progress = -1,
+                        ongoing = true,
+                        showCancel = true,
+                        offerSendToWatch = false,
+                        doneIcon = false
+                    ),
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
                 )
                 activeJob?.cancel()
@@ -131,26 +149,34 @@ class InstallService : Service() {
         when (state) {
             InstallState.Idle -> Unit
 
-            is InstallState.Streaming -> notificationManager.notify(
-                NOTIFICATION_ID,
-                buildProgressNotification(
-                    title = state.fileName,
-                    written = state.bytesWritten,
-                    total = state.totalBytes,
-                    offerSendToWatch = !isWatchTarget && currentUri != null
+            is InstallState.Streaming -> {
+                val title = if (isWatchTarget) state.fileName else "Transferring $currentFileName to this device…"
+                notificationManager.notify(
+                    NOTIFICATION_ID,
+                    buildProgressNotification(
+                        title = title,
+                        written = state.bytesWritten,
+                        total = state.totalBytes,
+                        offerSendToWatch = !isWatchTarget && currentUri != null
+                    )
                 )
-            )
+            }
 
             is InstallState.AwaitingConfirmation -> {
+                val title = if (isWatchTarget) {
+                    "Waiting for $currentFileName to finish installing on ${WearSender.lastWatchName}…"
+                } else {
+                    "Waiting for $currentFileName to finish installing on this device…"
+                }
                 notificationManager.notify(
                     NOTIFICATION_ID,
                     buildNotification(
-                        title = state.fileName,
-                        text = "Confirm install in system prompt",
+                        title = title,
+                        text = null,
                         chip = "…",
                         progress = -1,
-                        ongoing = false,
-                        showCancel = false,
+                        ongoing = true,
+                        showCancel = !isWatchTarget,
                         offerSendToWatch = !isWatchTarget && currentUri != null,
                         doneIcon = false
                     )
@@ -163,7 +189,11 @@ class InstallService : Service() {
 
             is InstallState.Success -> {
                 stopForeground(STOP_FOREGROUND_DETACH)
-                val title = if (isWatchTarget) "$currentFileName installed on watch" else "$currentFileName installed"
+                val title = if (isWatchTarget) {
+                    "$currentFileName installed on ${WearSender.lastWatchName}"
+                } else {
+                    "$currentFileName installed on this device"
+                }
                 notificationManager.notify(
                     NOTIFICATION_ID,
                     buildNotification(
@@ -171,7 +201,7 @@ class InstallService : Service() {
                         text = null,
                         chip = "Done",
                         progress = 100,
-                        ongoing = false,
+                        ongoing = true,
                         showCancel = false,
                         offerSendToWatch = false,
                         doneIcon = true
@@ -182,14 +212,19 @@ class InstallService : Service() {
 
             is InstallState.Error -> {
                 stopForeground(STOP_FOREGROUND_DETACH)
+                val title = if (isWatchTarget) {
+                    "Failed to install $currentFileName on ${WearSender.lastWatchName}"
+                } else {
+                    "Failed to install $currentFileName on this device"
+                }
                 notificationManager.notify(
                     NOTIFICATION_ID,
                     buildNotification(
-                        title = "Install failed",
+                        title = title,
                         text = state.message,
                         chip = "Failed",
                         progress = 0,
-                        ongoing = false,
+                        ongoing = true,
                         showCancel = false,
                         offerSendToWatch = !isWatchTarget && currentUri != null,
                         doneIcon = true
@@ -208,7 +243,7 @@ class InstallService : Service() {
     ): Notification {
         val pct = if (total > 0L) ((written.toDouble() / total.toDouble()) * 100.0).toInt().coerceIn(0, 100) else -1
         val sizeText = when {
-            total > 0L -> "${formatMb(written)}   ${formatMb(total)}"
+            total > 0L -> "${formatMb(written)} / ${formatMb(total)}"
             written > 0L -> formatMb(written)
             else -> "Starting…"
         }
