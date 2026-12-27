@@ -144,10 +144,15 @@ class InstallService : Service() {
             is InstallState.AwaitingConfirmation -> {
                 notificationManager.notify(
                     NOTIFICATION_ID,
-                    buildStatusNotification(
+                    buildNotification(
                         title = state.fileName,
                         text = "Confirm install in system prompt",
-                        offerSendToWatch = !isWatchTarget && currentUri != null
+                        chip = "…",
+                        progress = -1,
+                        ongoing = false,
+                        showCancel = false,
+                        offerSendToWatch = !isWatchTarget && currentUri != null,
+                        doneIcon = false
                     )
                 )
                 if (!isWatchTarget) {
@@ -158,16 +163,20 @@ class InstallService : Service() {
 
             is InstallState.Success -> {
                 stopForeground(STOP_FOREGROUND_DETACH)
-                val notification = if (isWatchTarget) {
-                    Notification.Builder(this, CHANNEL_ID)
-                        .setSmallIcon(android.R.drawable.stat_sys_download_done)
-                        .setContentTitle("$currentFileName installed on watch")
-                        .setAutoCancel(false)
-                        .build()
-                } else {
-                    buildStatusNotification("Antigravity Installer", state.message, false)
-                }
-                notificationManager.notify(NOTIFICATION_ID, notification)
+                val title = if (isWatchTarget) "$currentFileName installed on watch" else "$currentFileName installed"
+                notificationManager.notify(
+                    NOTIFICATION_ID,
+                    buildNotification(
+                        title = title,
+                        text = null,
+                        chip = "Done",
+                        progress = 100,
+                        ongoing = false,
+                        showCancel = false,
+                        offerSendToWatch = false,
+                        doneIcon = true
+                    )
+                )
                 stopSelf()
             }
 
@@ -175,7 +184,16 @@ class InstallService : Service() {
                 stopForeground(STOP_FOREGROUND_DETACH)
                 notificationManager.notify(
                     NOTIFICATION_ID,
-                    buildStatusNotification("Install failed", state.message, !isWatchTarget && currentUri != null)
+                    buildNotification(
+                        title = "Install failed",
+                        text = state.message,
+                        chip = "Failed",
+                        progress = 0,
+                        ongoing = false,
+                        showCancel = false,
+                        offerSendToWatch = !isWatchTarget && currentUri != null,
+                        doneIcon = true
+                    )
                 )
                 stopSelf()
             }
@@ -194,41 +212,49 @@ class InstallService : Service() {
             written > 0L -> formatMb(written)
             else -> "Starting…"
         }
+        return buildNotification(
+            title = title,
+            text = sizeText,
+            chip = if (pct >= 0) "$pct%" else "…",
+            progress = pct,
+            ongoing = true,
+            showCancel = true,
+            offerSendToWatch = offerSendToWatch,
+            doneIcon = false
+        )
+    }
 
+    private fun buildNotification(
+        title: String,
+        text: String?,
+        chip: String,
+        progress: Int,
+        ongoing: Boolean,
+        showCancel: Boolean,
+        offerSendToWatch: Boolean,
+        doneIcon: Boolean
+    ): Notification {
         val style = Notification.ProgressStyle()
             .setStyledByProgress(true)
             .setProgressSegments(listOf(Notification.ProgressStyle.Segment(100)))
-        if (pct >= 0) style.setProgress(pct) else style.setProgressIndeterminate(true)
+        if (progress >= 0) style.setProgress(progress) else style.setProgressIndeterminate(true)
 
         val builder = Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setSmallIcon(if (doneIcon) android.R.drawable.stat_sys_download_done else android.R.drawable.stat_sys_download)
             .setContentTitle(title)
-            .setContentText(sizeText)
-            .setOngoing(true)
+            .setOngoing(ongoing)
             .setAutoCancel(false)
             .setStyle(style)
-            .setShortCriticalText(if (pct >= 0) "$pct%" else "…")
-            .addAction(Notification.Action.Builder(null, "Cancel", cancelPendingIntent()).build())
-        builder.extras.putBoolean("android.requestPromotedOngoing", true)
-
-        if (offerSendToWatch) {
-            builder.addAction(Notification.Action.Builder(null, "Install on watch instead", sendToWatchPendingIntent()).build())
+            .setShortCriticalText(chip)
+        if (!text.isNullOrEmpty()) {
+            builder.setContentText(text)
         }
-        return builder.build()
-    }
-
-    private fun buildStatusNotification(
-        title: String,
-        text: String,
-        offerSendToWatch: Boolean
-    ): Notification {
-        val builder = Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setStyle(Notification.BigTextStyle().bigText(text))
-            .setAutoCancel(false)
-
+        if (ongoing) {
+            builder.extras.putBoolean("android.requestPromotedOngoing", true)
+        }
+        if (showCancel) {
+            builder.addAction(Notification.Action.Builder(null, "Cancel", cancelPendingIntent()).build())
+        }
         if (offerSendToWatch) {
             builder.addAction(Notification.Action.Builder(null, "Install on watch instead", sendToWatchPendingIntent()).build())
         }

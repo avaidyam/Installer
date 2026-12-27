@@ -23,8 +23,9 @@ object WearSender {
         }
 
         val targetNode = nodes.firstOrNull { it.isNearby } ?: nodes.first()
+        val fileName = queryFileName(context, uri)
         val totalBytes = queryFileSize(context, uri)
-        val label = "Sending to ${targetNode.displayName}…"
+        val label = "Transferring $fileName to ${targetNode.displayName}"
         InstallStateStore.update(InstallState.Streaming(label, 0L, totalBytes))
 
         val channel = channelClient.openChannel(targetNode.id, PATH_INSTALL_APK).await()
@@ -50,12 +51,33 @@ object WearSender {
                 }
             }
 
-            InstallStateStore.update(InstallState.AwaitingConfirmation("Installing on ${targetNode.displayName}…"))
+            InstallStateStore.update(InstallState.AwaitingConfirmation("Installing $fileName on ${targetNode.displayName}"))
         } catch (t: Throwable) {
             InstallStateStore.update(InstallState.Error(t.message ?: "Failed to send APK to watch."))
         } finally {
             runCatching { channelClient.close(channel) }
         }
+    }
+
+    private fun queryFileName(context: Context, uri: Uri): String {
+        var name = uri.lastPathSegment?.substringAfterLast('/') ?: "app.apk"
+        runCatching {
+            context.contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0 && !cursor.isNull(idx)) {
+                        name = cursor.getString(idx)
+                    }
+                }
+            }
+        }
+        return name
     }
 
     private fun queryFileSize(context: Context, uri: Uri): Long {
