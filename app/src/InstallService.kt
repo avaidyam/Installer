@@ -90,15 +90,21 @@ class InstallService : Service() {
 
                 activeJob?.cancel()
                 activeJob = scope.launch {
-                    val watchApk = ApkTargetDetector.isWatchApk(applicationContext, uri)
-                    isWatchTarget = watchApk
-                    if (watchApk) {
-                        WearSender.sendApkToWatch(applicationContext, uri)
-                    } else if (packageManager.canRequestPackageInstalls()) {
-                        ApkSessionInstaller.installFromUri(applicationContext, uri)
-                    } else {
+                    try {
+                        val watchApk = ApkTargetDetector.isWatchApk(applicationContext, uri)
+                        isWatchTarget = watchApk
+                        if (watchApk) {
+                            WearSender.sendApkToWatch(applicationContext, uri)
+                        } else if (packageManager.canRequestPackageInstalls()) {
+                            ApkSessionInstaller.installFromUri(applicationContext, uri)
+                        } else {
+                            InstallStateStore.update(
+                                InstallState.Error("Allow \"Install unknown apps\" in settings to install on phone.")
+                            )
+                        }
+                    } catch (t: Throwable) {
                         InstallStateStore.update(
-                            InstallState.Error("Allow \"Install unknown apps\" in settings to install on phone.")
+                            InstallState.Error(t.message ?: "Failed to process shared APK.")
                         )
                     }
                 }

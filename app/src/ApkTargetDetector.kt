@@ -5,13 +5,13 @@ import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
-import java.io.ByteArrayInputStream
 import java.util.zip.ZipInputStream
 
 object ApkTargetDetector {
     private const val WATCH_FEATURE = "android.hardware.type.watch"
     private val WATCH_BYTES_UTF8 = WATCH_FEATURE.toByteArray(Charsets.UTF_8)
     private val WATCH_BYTES_UTF16 = WATCH_FEATURE.toByteArray(Charsets.UTF_16LE)
+    private const val MAX_MANIFEST_BYTES = 2 * 1024 * 1024
 
     suspend fun isWatchApk(context: Context, uri: Uri): Boolean = withContext(Dispatchers.IO) {
         runCatching {
@@ -24,13 +24,13 @@ object ApkTargetDetector {
                         val simpleName = name.substringAfterLast('/')
                         when {
                             name == "AndroidManifest.xml" -> {
-                                val bytes = zip.readBytes()
+                                val bytes = readUpTo(zip, MAX_MANIFEST_BYTES)
                                 return@withContext containsWatchFeature(bytes)
                             }
                             simpleName.equals("base.apk", ignoreCase = true) ||
                                 simpleName.equals("main.apk", ignoreCase = true) -> {
-                                val baseBytes = zip.readBytes()
-                                return@withContext inspectNestedApkManifest(baseBytes)
+                                // Stream the nested APK directly without buffering the whole APK in RAM
+                                return@withContext inspectNestedApkManifest(zip)
                             }
                         }
                         zip.closeEntry()
@@ -42,18 +42,31 @@ object ApkTargetDetector {
         }.getOrDefault(false)
     }
 
-    private fun inspectNestedApkManifest(apkBytes: ByteArray): Boolean {
-        ZipInputStream(ByteArrayInputStream(apkBytes)).use { innerZip ->
-            var entry = innerZip.nextEntry
-            while (entry != null) {
-                if (entry.name == "AndroidManifest.xml") {
-                    return containsWatchFeature(innerZip.readBytes())
-                }
-                innerZip.closeEntry()
-                entry = innerZip.nextEntry
+    private fun inspectNestedApkManifest(parentZipStream: java.io.InputStream): Boolean {
+        val innerZip = ZipInputStream(BufferedInputStream(parentZipStream))
+        var entry = innerZip.nextEntry
+        while (entry != null) {
+            if (entry.name == "AndroidManifest.xml") {
+                val bytes = readUpTo(innerZip, MAX_MANIFEST_BYTES)
+                return containsWatchFeature(bytes)
             }
+            innerZip.closeEntry()
+            entry = innerZip.nextEntry
         }
         return false
+    }
+
+    private fun readUpTo(input: java.io.InputStream, maxBytes: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        var total = 0
+        while (total < maxBytes) {
+            val read = input.read(buf, 0, minOf(buf.size, maxBytes - total))
+            if (read == -1) break
+            out.write(buf, 0, read)
+            total += read
+        }
+        return out.toByteArray()
     }
 
     private fun containsWatchFeature(manifestBytes: ByteArray): Boolean {
