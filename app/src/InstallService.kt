@@ -194,8 +194,8 @@ class InstallService : Service() {
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(title)
             .setContentText(sizeText)
-            .setOnlyAlertOnce(true)
             .setOngoing(true)
+            .setAutoCancel(false)
             .setStyle(style)
             .setShortCriticalText(if (pct >= 0) "$pct%" else "…")
             .addAction(Notification.Action.Builder(null, "Cancel", cancelPendingIntent()).build())
@@ -217,7 +217,7 @@ class InstallService : Service() {
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
-            .setAutoCancel(true)
+            .setAutoCancel(false)
 
         if (offerSendToWatch) {
             builder.addAction(Notification.Action.Builder(null, "Install on watch instead", sendToWatchPendingIntent()).build())
