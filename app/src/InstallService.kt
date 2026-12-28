@@ -189,10 +189,6 @@ class InstallService : Service() {
                         doneIcon = false
                     )
                 )
-                if (!isWatchTarget) {
-                    stopForeground(STOP_FOREGROUND_DETACH)
-                    stopSelf()
-                }
             }
 
             is InstallState.Success -> {
